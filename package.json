@@ -1,0 +1,55 @@
+{
+  "name": "n8n-nodes-intelliacore",
+  "version": "1.1.0",
+  "description": "Worldwide fraud intelligence: check any website, link, crypto wallet, brand or supplier before you trust it. 8 n8n operations + AI Agent tool for Threat Check API, Brand Watch, and zero-storage Supplier & Invoice Check.",
+  "license": "MIT",
+  "homepage": "https://intelliacore.fr",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/HamzaQai/AGENTIC-FRAUD-INTELLIGENCE-PLATFORM.git",
+    "directory": "packages/n8n-nodes-intelliacore"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "fraud-detection",
+    "iban",
+    "invoice-fraud",
+    "phishing",
+    "kyb",
+    "crypto",
+    "brand-protection",
+    "intelliacore"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/IntelliacoreApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/Intelliacore/Intelliacore.node.js"
+    ]
+  },
+  "scripts": {
+    "build": "tsc && node -e \"const fs=require('node:fs');fs.mkdirSync('dist/nodes/Intelliacore',{recursive:true});fs.copyFileSync('nodes/Intelliacore/intelliacore.svg','dist/nodes/Intelliacore/intelliacore.svg');\"",
+    "typecheck": "tsc --noEmit",
+    "test": "node test-node.mjs"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "n8n-workflow": "^1.80.0",
+    "typescript": "^5.8.0"
+  }
+}
