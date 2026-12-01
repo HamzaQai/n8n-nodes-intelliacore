@@ -1,0 +1,56 @@
+{
+  "name": "Intelliacore AFIP — SEPA IBAN & Beneficiary Fraud Gate",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "Payout Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "afip-sepa-gate",
+        "responseMode": "lastNode"
+      }
+    },
+    {
+      "id": "2",
+      "name": "Intelliacore AFIP — Screen IBAN",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.intelliacore.fr/api/v1/screening/check",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-API-Key", "value": "={{ $env.AFIP_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ identifier: $json.body.iban, identifier_type: 'bank_account', context: { amount: $json.body.amount, currency: $json.body.currency || 'EUR', reference: $json.body.reference } }) }}"
+      }
+    },
+    {
+      "id": "3",
+      "name": "Fraud Match?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [800, 300],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            { "value1": "={{ $json.match }}", "value2": true }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Payout Webhook": { "main": [[{ "node": "Intelliacore AFIP — Screen IBAN", "type": "main", "index": 0 }]] },
+    "Intelliacore AFIP — Screen IBAN": { "main": [[{ "node": "Fraud Match?", "type": "main", "index": 0 }]] }
+  }
+}

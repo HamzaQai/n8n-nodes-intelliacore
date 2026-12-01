@@ -1,0 +1,56 @@
+{
+  "name": "Intelliacore AFIP — Crypto Withdrawal OFAC & Drainer Guard",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "Withdrawal Request Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "afip-crypto-guard",
+        "responseMode": "lastNode"
+      }
+    },
+    {
+      "id": "2",
+      "name": "Intelliacore AFIP — Screen Wallet",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.intelliacore.fr/api/v1/screening/check",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-API-Key", "value": "={{ $env.AFIP_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ identifier: $json.body.wallet_address, identifier_type: 'crypto_wallet', context: { amount: $json.body.amount, currency: $json.body.asset || 'USDT' } }) }}"
+      }
+    },
+    {
+      "id": "3",
+      "name": "Sanctioned or Drainer?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [800, 300],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            { "value1": "={{ $json.match }}", "value2": true }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Withdrawal Request Webhook": { "main": [[{ "node": "Intelliacore AFIP — Screen Wallet", "type": "main", "index": 0 }]] },
+    "Intelliacore AFIP — Screen Wallet": { "main": [[{ "node": "Sanctioned or Drainer?", "type": "main", "index": 0 }]] }
+  }
+}

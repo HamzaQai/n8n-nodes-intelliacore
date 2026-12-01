@@ -1,0 +1,56 @@
+{
+  "name": "Intelliacore — Brand Lookalike & Phishing Domain Scan",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "Brand Scan Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "intelliacore-brand-watch",
+        "responseMode": "lastNode"
+      }
+    },
+    {
+      "id": "2",
+      "name": "Intelliacore — Monitor Brand",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.intelliacore.fr/api/v1/self-serve/brand-monitor",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-API-Key", "value": "={{ $env.AFIP_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ brand: $json.body.brand, official_domains: $json.body.official_domains || [], limit: 25 }) }}"
+      }
+    },
+    {
+      "id": "3",
+      "name": "Lookalikes Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [800, 300],
+      "parameters": {
+        "conditions": {
+          "number": [
+            { "value1": "={{ ($json.domains || []).length }}", "operation": "larger", "value2": 0 }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Brand Scan Webhook": { "main": [[{ "node": "Intelliacore — Monitor Brand", "type": "main", "index": 0 }]] },
+    "Intelliacore — Monitor Brand": { "main": [[{ "node": "Lookalikes Found?", "type": "main", "index": 0 }]] }
+  }
+}
