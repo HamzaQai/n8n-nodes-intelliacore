@@ -26,6 +26,7 @@ Import any JSON file from [`workflows/`](./workflows/) directly into n8n (**Work
 - **Free Sandbox API key (500 checks/month, no credit card)**: https://intelliacore.fr/en/offer/#abonnement-direct
 - **Prepaid Credit Packs (no subscription — €29 / €99 / €299)**: https://intelliacore.fr/en/offer/
 - **No-Code One-Time A4 Reports (€9–€29)**: [Supplier & Invoice Check (€19)](https://intelliacore.fr/en/products/supplier-rib-compliance/) · [Brand Watch (€29)](https://intelliacore.fr/en/products/brand-phishing-monitoring/) · [Crypto Wallet Check (€9)](https://intelliacore.fr/en/products/crypto-wallet-investigation/)
+- **Browser Extension (Chrome & Edge MV3, zero tracking)**: [Intelliacore Guardian v2.0](https://intelliacore.fr/downloads/intelliacore-guardian-mv3.zip)
 - **MCP Server (Official MCP Registry)**: https://github.com/HamzaQai/intelliacore-mcp-afip (`https://api.intelliacore.fr/mcp`)
 
 *(Note: `Inspect Invoice / Bank Details` and `Inspect Email (.EML)` also work without an API key.)*
@@ -40,10 +41,10 @@ Import any JSON file from [`workflows/`](./workflows/) directly into n8n (**Work
 | **Screen Batch** (`screenBatch`) | **Threat Check API** | `POST /api/v1/screening/batch` | Check 1 to 100 mixed identifiers in a single synchronous request. |
 | **Inspect Invoice / Bank Details** (`inspectInvoiceRib`) | **Supplier & Invoice Check** | `POST /api/v1/acquisition/inspect-document` | Zero-storage RAM check of supplier invoices & bank details (text or base64 PDF `<= 5 MB`): Mod-97, IBAN/BIC alignment, bank/company registries where covered (`not_checked` otherwise — see [Coverage](https://intelliacore.fr/en/coverage/)), and `%%EOF >= 3` PDF edit markers. |
 | **Inspect Email (.EML)** (`inspectEmailEml`) | **Supplier & Invoice Check** | `POST /api/v1/acquisition/ingest-eml` | Zero-network RFC 5322 `.eml` header & body spoofing/BEC/link analyzer. |
-| **Audit Storefront** (`auditStorefront`) | **Threat Check API** | `POST /api/v1/self-serve/storefront-audit` | Merchant & e-commerce website risk check, DNS/HTTP liveness, and attributed threat signals. |
-| **Monitor Brand** (`monitorBrand`) | **Brand Watch** | `POST /api/v1/self-serve/brand-monitor` | Detect typosquatting, Punycode homograph, and lookalike phishing domains targeting your brand while excluding official domains. *(Recurring monitoring subscriptions: coming soon.)* |
-| **Crypto Wallet Intel** (`cryptoWalletIntel`) | **Threat Check API** | `POST /api/v1/self-serve/crypto-intel` | Inspect 5-chain OFAC SDN status, live BTC/ETH/TRX RPC balance/activity, and BTC 1-hop outbound recipients. |
-| **Company KYB Check** (`companyKybCheck`) | **Supplier & Invoice Check** | `GET /api/v1/self-serve/regulator-cross-check` | Corporate registry & public warning-list cross-check where covered (`not_checked` when no local registry is connected). |
+| **Audit Storefront** (`auditStorefront`) | **Threat Check API** | `POST /api/v1/self-serve/storefront-audit` | Merchant & e-commerce website risk check: live RDAP domain age, TLS cert, DNS MX/SPF/DMARC, lexical ML (`v4`), HTTP liveness, and attributed threat signals. |
+| **Monitor Brand** (`monitorBrand`) | **Brand Watch** | `POST /api/v1/self-serve/brand-monitor` | Detect typosquatting, Punycode homograph, and 24-permutation live DNS + CT log lookalike domains targeting your brand while excluding official domains. *(Recurring monitoring subscriptions: coming soon.)* |
+| **Crypto Wallet Intel** (`cryptoWalletIntel`) | **Threat Check API** | `POST /api/v1/self-serve/crypto-intel` | Inspect 5-chain OFAC SDN status, live `BTC`/`ETH`/`TRX`/`SOL`/`TON` RPC balance & activity, and BTC 1-hop outbound recipients. |
+| **Company KYB Check** (`companyKybCheck`) | **Supplier & Invoice Check** | `GET /api/v1/self-serve/regulator-cross-check` | Corporate registry & public warning-list cross-check: France (`INSEE/SIRENE`), UK (`Companies House`), EU VAT (`VIES`), global `GLEIF LEI`, and 11-country bank directory (`not_checked` when unconnected). |
 
 ---
 

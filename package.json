@@ -6,14 +6,14 @@
   "homepage": "https://intelliacore.fr",
   "repository": {
     "type": "git",
-    "url": "https://github.com/HamzaQai/AGENTIC-FRAUD-INTELLIGENCE-PLATFORM.git",
-    "directory": "packages/n8n-nodes-intelliacore"
+    "url": "https://github.com/HamzaQai/n8n-nodes-intelliacore.git"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "keywords": [
     "n8n-community-node-package",
@@ -42,7 +42,8 @@
   "scripts": {
     "build": "tsc && node -e \"const fs=require('node:fs');fs.mkdirSync('dist/nodes/Intelliacore',{recursive:true});fs.copyFileSync('nodes/Intelliacore/intelliacore.svg','dist/nodes/Intelliacore/intelliacore.svg');\"",
     "typecheck": "tsc --noEmit",
-    "test": "node test-node.mjs"
+    "test": "node test-node.mjs",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test"
   },
   "peerDependencies": {
     "n8n-workflow": "*"
@@ -51,5 +52,11 @@
     "@types/node": "^22.0.0",
     "n8n-workflow": "^1.80.0",
     "typescript": "^5.8.0"
+  },
+  "bugs": {
+    "url": "https://github.com/HamzaQai/n8n-nodes-intelliacore/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
