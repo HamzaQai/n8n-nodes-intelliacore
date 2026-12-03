@@ -26,7 +26,7 @@ Import any JSON file from [`workflows/`](./workflows/) directly into n8n (**Work
 - **Free Sandbox API key (500 checks/month, no credit card)**: https://intelliacore.fr/en/offer/#abonnement-direct
 - **Prepaid Credit Packs (no subscription — €29 / €99 / €299)**: https://intelliacore.fr/en/offer/
 - **No-Code One-Time A4 Reports (€9–€29)**: [Supplier & Invoice Check (€19)](https://intelliacore.fr/en/products/supplier-rib-compliance/) · [Brand Watch (€29)](https://intelliacore.fr/en/products/brand-phishing-monitoring/) · [Crypto Wallet Check (€9)](https://intelliacore.fr/en/products/crypto-wallet-investigation/)
-- **Browser Extension (Chrome & Edge MV3, zero tracking)**: [Intelliacore Guardian v2.0](https://intelliacore.fr/downloads/intelliacore-guardian-mv3.zip)
+- **Browser Extension (Chrome & Edge MV3, zero tracking)**: [Intelliacore Guardian v2.0 (Chrome Web Store)](https://chromewebstore.google.com/detail/dndekfddancdmcedkkaggdpcnlkaicop)
 - **MCP Server (Official MCP Registry)**: https://github.com/HamzaQai/intelliacore-mcp-afip (`https://api.intelliacore.fr/mcp`)
 
 *(Note: `Inspect Invoice / Bank Details` and `Inspect Email (.EML)` also work without an API key.)*
