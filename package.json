@@ -6,7 +6,7 @@
   "homepage": "https://intelliacore.fr",
   "repository": {
     "type": "git",
-    "url": "https://github.com/HamzaQai/n8n-nodes-intelliacore.git"
+    "url": "git+https://github.com/HamzaQai/n8n-nodes-intelliacore.git"
   },
   "bugs": {
     "url": "https://github.com/HamzaQai/n8n-nodes-intelliacore/issues"
