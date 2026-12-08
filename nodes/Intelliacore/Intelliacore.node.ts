@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type {
   IDataObject,
   IExecuteFunctions,
@@ -7,7 +8,61 @@ import type {
   INodeType,
   INodeTypeDescription,
 } from "n8n-workflow";
-import { NodeApiError, NodeOperationError } from "n8n-workflow";
+
+class FallbackNodeOperationError extends Error {
+  readonly node: unknown;
+  readonly itemIndex?: number;
+  constructor(
+    node: unknown,
+    message: string,
+    options?: { itemIndex?: number },
+  ) {
+    super(message);
+    this.name = "NodeOperationError";
+    this.node = node;
+    this.itemIndex = options?.itemIndex;
+  }
+}
+
+class FallbackNodeApiError extends Error {
+  readonly node: unknown;
+  readonly httpCode?: string;
+  readonly itemIndex?: number;
+  constructor(
+    node: unknown,
+    errorResponse: Record<string, unknown>,
+    options?: { itemIndex?: number },
+  ) {
+    super(String(errorResponse?.message ?? "API Error"));
+    this.name = "NodeApiError";
+    this.node = node;
+    const code = errorResponse?.httpCode ?? errorResponse?.statusCode;
+    if (code !== undefined) {
+      this.httpCode = String(code);
+    }
+    this.itemIndex = options?.itemIndex;
+  }
+}
+
+function loadWorkflowErrors(): Pick<
+  typeof import("n8n-workflow"),
+  "NodeApiError" | "NodeOperationError"
+> {
+  // Lazy-load n8n-workflow error constructors at execution time so the host n8n
+  // runtime provides its own peerDependency instance and static node inspection
+  // does not eagerly import n8n-workflow's expression runtime.
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require("n8n-workflow") as typeof import("n8n-workflow");
+  } catch {
+    return {
+      NodeOperationError:
+        FallbackNodeOperationError as unknown as typeof import("n8n-workflow").NodeOperationError,
+      NodeApiError:
+        FallbackNodeApiError as unknown as typeof import("n8n-workflow").NodeApiError,
+    };
+  }
+}
 
 type IntelliacoreOperation =
   | "screenIdentifier"
@@ -17,7 +72,26 @@ type IntelliacoreOperation =
   | "auditStorefront"
   | "monitorBrand"
   | "cryptoWalletIntel"
-  | "companyKybCheck";
+  | "companyKybCheck"
+  | "inspectInvoice"
+  | "inspectInvoiceBatch"
+  | "compareRibChange";
+
+function isXmlBuffer(buf: Buffer): boolean {
+  let i = 0;
+  if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
+    i = 3;
+  }
+  while (i < Math.min(buf.length, 256)) {
+    const b = buf[i]!;
+    if (b === 0x20 || b === 0x09 || b === 0x0a || b === 0x0d) {
+      i += 1;
+      continue;
+    }
+    return b === 0x3c; // '<'
+  }
+  return false;
+}
 
 function extractHostname(urlOrDomain: string): string {
   const trimmed = urlOrDomain.trim();
@@ -40,7 +114,7 @@ export class Intelliacore implements INodeType {
     version: 1,
     subtitle: '={{$parameter["operation"]}}',
     description:
-      "Worldwide fraud intelligence: check any website, link, crypto wallet, brand or supplier before you trust it. 8 operations across Threat Check API, Brand Watch, and zero-storage Supplier & Invoice Check.",
+      "Worldwide fraud intelligence: check any website, link, crypto wallet, brand or supplier before you trust it. 11 n8n operations + AI Agent tool for Threat Check API, Brand Watch, and zero-storage Document & Invoice Check.",
     defaults: {
       name: "Intelliacore",
     },
@@ -75,6 +149,13 @@ export class Intelliacore implements INodeType {
             action: "Run a company registry & warning-list cross-check",
           },
           {
+            name: "Compare Bank Details Change",
+            value: "compareRibChange",
+            description:
+              "Compare a new PDF/XML invoice or bank notice against a previous reference document or IBAN (20 credits)",
+            action: "Compare a bank-details change before paying",
+          },
+          {
             name: "Crypto Wallet Intel",
             value: "cryptoWalletIntel",
             description:
@@ -89,10 +170,24 @@ export class Intelliacore implements INodeType {
             action: "Inspect a raw .EML email for spoofing",
           },
           {
+            name: "Inspect Invoice (Binary / XML)",
+            value: "inspectInvoice",
+            description:
+              "Authenticated zero-storage check of a binary PDF or Factur-X/UBL XML invoice (15 credits)",
+            action: "Inspect a binary PDF or Factur-X/UBL XML invoice",
+          },
+          {
+            name: "Inspect Invoice Batch (ZIP)",
+            value: "inspectInvoiceBatch",
+            description:
+              "Authenticated zero-storage check of a binary ZIP archive of up to 50 PDF/XML invoices (10 credits/file)",
+            action: "Inspect a ZIP batch of supplier invoices",
+          },
+          {
             name: "Inspect Invoice / RIB",
             value: "inspectInvoiceRib",
             description:
-              "Zero-storage forensic check of a supplier invoice or bank RIB (text or base64 PDF)",
+              "Zero-storage forensic check of a supplier invoice or bank RIB (text, PDF, or XML base64)",
             action: "Inspect a supplier invoice or RIB for fraud",
           },
           {
@@ -229,6 +324,19 @@ export class Intelliacore implements INodeType {
         default: "",
         description:
           "Optional base64-encoded text-selectable PDF (<= 5 MB) for incremental %%EOF binary save inspection",
+        displayOptions: {
+          show: {
+            operation: ["inspectInvoiceRib"],
+          },
+        },
+      },
+      {
+        displayName: "XML Base64 (Optional)",
+        name: "xmlBase64",
+        type: "string",
+        default: "",
+        description:
+          "Optional base64-encoded Factur-X/CII or UBL XML invoice (<= 2 MB)",
         displayOptions: {
           show: {
             operation: ["inspectInvoiceRib"],
@@ -408,6 +516,105 @@ export class Intelliacore implements INodeType {
           },
         },
       },
+
+      // --- 9-11. Document Intelligence binary fields ---
+      {
+        displayName: "Binary Property",
+        name: "binaryPropertyName",
+        type: "string",
+        required: true,
+        default: "data",
+        description:
+          "Name of the incoming n8n binary property holding the PDF/XML invoice, ZIP batch, or new bank-change document",
+        displayOptions: {
+          show: {
+            operation: ["inspectInvoice", "inspectInvoiceBatch", "compareRibChange"],
+          },
+        },
+      },
+      {
+        displayName: "Previous Reference Source",
+        name: "previousSource",
+        type: "options",
+        options: [
+          { name: "Previous Binary Document (PDF/XML)", value: "binary" },
+          { name: "Previous IBAN String", value: "iban" },
+        ],
+        default: "binary",
+        displayOptions: {
+          show: {
+            operation: ["compareRibChange"],
+          },
+        },
+      },
+      {
+        displayName: "Previous Binary Property",
+        name: "previousBinaryPropertyName",
+        type: "string",
+        default: "previous",
+        description:
+          "Name of the incoming n8n binary property holding the previous reference invoice or bank notice",
+        displayOptions: {
+          show: {
+            operation: ["compareRibChange"],
+            previousSource: ["binary"],
+          },
+        },
+      },
+      {
+        displayName: "Previous IBAN",
+        name: "previousIban",
+        type: "string",
+        default: "",
+        placeholder: "DE89370400440532013000",
+        description: "Previous known IBAN to compare against the new document",
+        displayOptions: {
+          show: {
+            operation: ["compareRibChange"],
+            previousSource: ["iban"],
+          },
+        },
+      },
+      {
+        displayName: "Stated Bank or Supplier (Optional)",
+        name: "docStatedSupplierOrBank",
+        type: "string",
+        default: "",
+        description: "Optional expected bank or supplier name to cross-check against the IBAN",
+        displayOptions: {
+          show: {
+            operation: ["inspectInvoice"],
+          },
+        },
+      },
+      {
+        displayName: "Language",
+        name: "language",
+        type: "options",
+        options: [
+          { name: "English", value: "en" },
+          { name: "Français", value: "fr" },
+        ],
+        default: "en",
+        displayOptions: {
+          show: {
+            operation: ["inspectInvoice", "inspectInvoiceBatch", "compareRibChange"],
+          },
+        },
+      },
+      {
+        displayName: "Idempotency Key (Optional)",
+        name: "idempotencyKey",
+        type: "string",
+        default: "",
+        description:
+          "Optional idempotency key to prevent duplicate credit debits on retry (auto-generated UUID v4 if left blank)",
+        displayOptions: {
+          show: {
+            operation: ["inspectInvoice", "inspectInvoiceBatch", "compareRibChange"],
+          },
+        },
+      },
     ],
   };
 
@@ -434,12 +641,15 @@ export class Intelliacore implements INodeType {
       method: IHttpRequestMethods,
       path: string,
       options: {
-        body?: IDataObject;
+        body?: IDataObject | FormData;
         qs?: IDataObject;
         requireAuth?: boolean;
+        extraHeaders?: IDataObject;
+        isMultipart?: boolean;
       } = {},
     ): Promise<IDataObject> => {
       if (options.requireAuth && !apiKey) {
+        const { NodeOperationError } = loadWorkflowErrors();
         throw new NodeOperationError(
           this.getNode(),
           "Intelliacore API key is required for this commercial operation. Configure 'Intelliacore API' credentials with a free Sandbox or paid key from https://intelliacore.fr/offre/.",
@@ -448,7 +658,8 @@ export class Intelliacore implements INodeType {
 
       const headers: IDataObject = {
         Accept: "application/json",
-        "User-Agent": "n8n-nodes-intelliacore/1.0.0",
+        "User-Agent": "n8n-nodes-intelliacore/1.2.0",
+        ...(options.extraHeaders ?? {}),
       };
       if (apiKey) {
         headers["X-API-Key"] = apiKey;
@@ -458,12 +669,74 @@ export class Intelliacore implements INodeType {
         method,
         url: `${baseUrl}${path}`,
         headers,
-        json: true,
+        ...(options.isMultipart ? {} : { json: true }),
         ...(options.qs ? { qs: options.qs } : {}),
         ...(options.body ? { body: options.body } : {}),
       };
 
-      return (await this.helpers.httpRequest(reqOptions)) as IDataObject;
+      const rawResp = await this.helpers.httpRequest(reqOptions);
+      if (typeof rawResp === "string") {
+        return JSON.parse(rawResp) as IDataObject;
+      }
+      return rawResp as IDataObject;
+    };
+
+    const readRequiredBinary = async (
+      itemIndex: number,
+      propertyName: string,
+    ): Promise<{ buffer: Buffer; filename: string; mimeType: string }> => {
+      const prop = propertyName.trim();
+      const itemBinary = items[itemIndex]?.binary;
+      if (!prop || !itemBinary || !itemBinary[prop]) {
+        const { NodeOperationError } = loadWorkflowErrors();
+        throw new NodeOperationError(
+          this.getNode(),
+          `Binary property '${prop || "(empty)"}' is missing on input item ${itemIndex}.`,
+          { itemIndex },
+        );
+      }
+      const buffer = await this.helpers.getBinaryDataBuffer(itemIndex, prop);
+      if (!buffer || buffer.length === 0) {
+        const { NodeOperationError } = loadWorkflowErrors();
+        throw new NodeOperationError(
+          this.getNode(),
+          `Binary property '${prop}' on input item ${itemIndex} is empty.`,
+          { itemIndex },
+        );
+      }
+      const meta = itemBinary[prop]!;
+      return {
+        buffer,
+        filename: String(meta.fileName || "document.bin"),
+        mimeType: String(meta.mimeType || "application/octet-stream"),
+      };
+    };
+
+    const resolveIdempotencyKey = (
+      itemIndex: number,
+      operation: string,
+      explicitKey: string,
+      payloadParts: Array<Buffer | string>,
+    ): string => {
+      if (explicitKey) return explicitKey;
+      const execFn = this as unknown as {
+        getWorkflow?: () => { id?: string } | undefined;
+      };
+      // Scope automatic keys to workflow + node + operation + itemIndex + exact payload
+      // (deliberately excluding executionId because n8n's "Retry failed execution" allocates
+      // a new executionId; keeping the key stable prevents double-billing already-succeeded items).
+      const workflowId = String(execFn.getWorkflow?.()?.id || "local").trim();
+      const nodeName = String(this.getNode?.()?.name || "Intelliacore").trim();
+      const hash = createHash("sha256");
+      hash.update(`wf:${workflowId}|node:${nodeName}|op:${operation}|idx:${itemIndex}`);
+      for (const part of payloadParts) {
+        const byteLen = Buffer.isBuffer(part)
+          ? part.length
+          : Buffer.byteLength(part, "utf8");
+        hash.update(`|${byteLen}:`);
+        hash.update(part);
+      }
+      return `n8n-${hash.digest("hex").slice(0, 40)}`;
     };
 
     for (let i = 0; i < items.length; i += 1) {
@@ -518,6 +791,7 @@ export class Intelliacore implements INodeType {
             if (rawList.startsWith("[")) {
               const jsonArr = JSON.parse(rawList) as unknown;
               if (!Array.isArray(jsonArr)) {
+                const { NodeOperationError } = loadWorkflowErrors();
                 throw new NodeOperationError(
                   this.getNode(),
                   "Expected a JSON array of identifier strings.",
@@ -533,6 +807,7 @@ export class Intelliacore implements INodeType {
             }
 
             if (parsedList.length === 0 || parsedList.length > 100) {
+              const { NodeOperationError } = loadWorkflowErrors();
               throw new NodeOperationError(
                 this.getNode(),
                 "Provide between 1 and 100 identifiers for Screen Batch.",
@@ -566,14 +841,18 @@ export class Intelliacore implements INodeType {
             const pdfBase64 = (
               this.getNodeParameter("pdfBase64", i, "") as string
             ).trim();
+            const xmlBase64 = (
+              this.getNodeParameter("xmlBase64", i, "") as string
+            ).trim();
             const filename = (
               this.getNodeParameter("filename", i, "") as string
             ).trim();
 
-            if (!invoiceText && !pdfBase64) {
+            if (!invoiceText && !pdfBase64 && !xmlBase64) {
+              const { NodeOperationError } = loadWorkflowErrors();
               throw new NodeOperationError(
                 this.getNode(),
-                "Provide either 'Invoice / RIB Text' or 'PDF Base64' for Inspect Invoice / RIB.",
+                "Provide 'Invoice / RIB Text', 'PDF Base64', or 'XML Base64' for Inspect Invoice / RIB.",
                 { itemIndex: i },
               );
             }
@@ -585,6 +864,7 @@ export class Intelliacore implements INodeType {
                 body: {
                   text_content: invoiceText,
                   ...(pdfBase64 ? { pdf_base64: pdfBase64 } : {}),
+                  ...(xmlBase64 ? { xml_base64: xmlBase64 } : {}),
                   ...(filename ? { filename } : {}),
                   ...(statedBankOrSupplier
                     ? { stated_supplier_or_bank: statedBankOrSupplier }
@@ -744,6 +1024,168 @@ export class Intelliacore implements INodeType {
             );
             break;
           }
+
+          case "inspectInvoice": {
+            const binaryProp = (
+              this.getNodeParameter("binaryPropertyName", i, "data") as string
+            ).trim();
+            const language =
+              (
+                this.getNodeParameter("language", i, "en") as string
+              ).trim() || "en";
+            const statedSupplier = (
+              this.getNodeParameter("docStatedSupplierOrBank", i, "") as string
+            ).trim();
+            const explicitKey = (
+              this.getNodeParameter("idempotencyKey", i, "") as string
+            ).trim();
+
+            const { buffer } = await readRequiredBinary(i, binaryProp);
+            const idempotencyKey = resolveIdempotencyKey(
+              i,
+              "inspectInvoice",
+              explicitKey,
+              [buffer, statedSupplier, language],
+            );
+            const b64 = buffer.toString("base64");
+            const isXml = isXmlBuffer(buffer);
+            const body: IDataObject = {
+              ...(isXml ? { xml_base64: b64 } : { pdf_base64: b64 }),
+              language,
+              ...(statedSupplier ? { stated_supplier_or_bank: statedSupplier } : {}),
+            };
+            responseData = await requestApi(
+              "POST",
+              "/api/v1/documents/invoice/inspect",
+              {
+                body,
+                requireAuth: true,
+                extraHeaders: { "Idempotency-Key": idempotencyKey },
+              },
+            );
+            break;
+          }
+
+          case "inspectInvoiceBatch": {
+            const binaryProp = (
+              this.getNodeParameter("binaryPropertyName", i, "data") as string
+            ).trim();
+            const language =
+              (
+                this.getNodeParameter("language", i, "en") as string
+              ).trim() || "en";
+            const explicitKey = (
+              this.getNodeParameter("idempotencyKey", i, "") as string
+            ).trim();
+
+            const { buffer, filename } = await readRequiredBinary(i, binaryProp);
+            const idempotencyKey = resolveIdempotencyKey(
+              i,
+              "inspectInvoiceBatch",
+              explicitKey,
+              [buffer, language],
+            );
+            const form = new FormData();
+            form.append(
+              "archive",
+              new Blob([new Uint8Array(buffer)], {
+                type: "application/zip",
+              }),
+              filename || "batch.zip",
+            );
+            form.append("language", language);
+
+            responseData = await requestApi(
+              "POST",
+              "/api/v1/documents/lot/inspect",
+              {
+                body: form,
+                requireAuth: true,
+                isMultipart: true,
+                extraHeaders: { "Idempotency-Key": idempotencyKey },
+              },
+            );
+            break;
+          }
+
+          case "compareRibChange": {
+            const binaryProp = (
+              this.getNodeParameter("binaryPropertyName", i, "data") as string
+            ).trim();
+            const previousSource = (
+              this.getNodeParameter("previousSource", i, "binary") as string
+            ).trim();
+            const language =
+              (
+                this.getNodeParameter("language", i, "en") as string
+              ).trim() || "en";
+            const explicitKey = (
+              this.getNodeParameter("idempotencyKey", i, "") as string
+            ).trim();
+
+            const newFile = await readRequiredBinary(i, binaryProp);
+            const form = new FormData();
+            form.append(
+              "new_file",
+              new Blob([new Uint8Array(newFile.buffer)], {
+                type: newFile.mimeType,
+              }),
+              newFile.filename || "new_document.pdf",
+            );
+
+            let prevFingerprint: Buffer | string = "";
+            if (previousSource === "iban") {
+              const prevIban = (
+                this.getNodeParameter("previousIban", i, "") as string
+              ).trim();
+              if (!prevIban) {
+                const { NodeOperationError } = loadWorkflowErrors();
+                throw new NodeOperationError(
+                  this.getNode(),
+                  "Parameter 'previousIban' is required when Previous Reference Source is 'iban'.",
+                  { itemIndex: i },
+                );
+              }
+              prevFingerprint = prevIban;
+              form.append("previous_iban", prevIban);
+            } else {
+              const prevProp = (
+                this.getNodeParameter(
+                  "previousBinaryPropertyName",
+                  i,
+                  "previous",
+                ) as string
+              ).trim();
+              const prevFile = await readRequiredBinary(i, prevProp);
+              prevFingerprint = prevFile.buffer;
+              form.append(
+                "previous_file",
+                new Blob([new Uint8Array(prevFile.buffer)], {
+                  type: prevFile.mimeType,
+                }),
+                prevFile.filename || "previous_document.pdf",
+              );
+            }
+            const idempotencyKey = resolveIdempotencyKey(
+              i,
+              "compareRibChange",
+              explicitKey,
+              [newFile.buffer, prevFingerprint, language],
+            );
+            form.append("language", language);
+
+            responseData = await requestApi(
+              "POST",
+              "/api/v1/documents/rib-change/compare",
+              {
+                body: form,
+                requireAuth: true,
+                isMultipart: true,
+                extraHeaders: { "Idempotency-Key": idempotencyKey },
+              },
+            );
+            break;
+          }
         }
 
         returnData.push({
@@ -761,6 +1203,7 @@ export class Intelliacore implements INodeType {
           });
           continue;
         }
+        const { NodeApiError, NodeOperationError } = loadWorkflowErrors();
         if (error instanceof NodeOperationError) {
           throw error;
         }

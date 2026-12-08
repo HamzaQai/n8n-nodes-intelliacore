@@ -1,0 +1,123 @@
+{
+  "name": "Intelliacore AFIP — Invoice Inbox Factur-X & IBAN Check",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "Incoming Invoice Email",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2,
+      "position": [220, 300],
+      "parameters": {
+        "downloadAttachments": true,
+        "dataPropertyAttachmentsPrefixName": "attachment_"
+      }
+    },
+    {
+      "id": "2",
+      "name": "Intelliacore — Inspect Invoice",
+      "type": "n8n-nodes-intelliacore.intelliacore",
+      "typeVersion": 1,
+      "position": [500, 300],
+      "parameters": {
+        "operation": "inspectInvoice",
+        "binaryPropertyName": "attachment_0",
+        "language": "en"
+      }
+    },
+    {
+      "id": "3",
+      "name": "Route by Forensic Level",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [780, 300],
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "high",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "level-high",
+                    "leftValue": "={{ $json.level }}",
+                    "rightValue": "high",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "medium",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "level-medium",
+                    "leftValue": "={{ $json.level }}",
+                    "rightValue": "medium",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "low",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "level-low",
+                    "leftValue": "={{ $json.level }}",
+                    "rightValue": "low",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Incoming Invoice Email": {
+      "main": [[{ "node": "Intelliacore — Inspect Invoice", "type": "main", "index": 0 }]]
+    },
+    "Intelliacore — Inspect Invoice": {
+      "main": [[{ "node": "Route by Forensic Level", "type": "main", "index": 0 }]]
+    }
+  }
+}

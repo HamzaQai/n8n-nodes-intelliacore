@@ -1,12 +1,18 @@
 {
   "name": "n8n-nodes-intelliacore",
-  "version": "1.1.0",
-  "description": "Worldwide fraud intelligence: check any website, link, crypto wallet, brand or supplier before you trust it. 8 n8n operations + AI Agent tool for Threat Check API, Brand Watch, and zero-storage Supplier & Invoice Check.",
+  "version": "1.2.0",
+  "description": "Worldwide fraud intelligence: check any website, link, crypto wallet, brand or supplier before you trust it. 11 n8n operations + AI Agent tool for Threat Check API, Brand Watch, and zero-storage Document & Invoice Check.",
   "license": "MIT",
   "homepage": "https://intelliacore.fr",
   "repository": {
     "type": "git",
     "url": "https://github.com/HamzaQai/n8n-nodes-intelliacore.git"
+  },
+  "bugs": {
+    "url": "https://github.com/HamzaQai/n8n-nodes-intelliacore/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -50,13 +56,10 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "n8n-workflow": "^1.80.0",
+    "n8n-workflow": "^3.4.3",
     "typescript": "^5.8.0"
   },
-  "bugs": {
-    "url": "https://github.com/HamzaQai/n8n-nodes-intelliacore/issues"
-  },
-  "publishConfig": {
-    "access": "public"
+  "overrides": {
+    "zod": "^4.6.7"
   }
 }
