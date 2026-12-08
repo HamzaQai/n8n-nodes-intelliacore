@@ -1,0 +1,143 @@
+{
+  "name": "Intelliacore AFIP — Inbound Supplier Email (.EML / Postmark / Mailgun) BEC Triage",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "Inbound Email Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "supplier-inbound-email-bec",
+        "responseMode": "lastNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "2",
+      "name": "Intelliacore — Inspect Inbound Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.intelliacore.fr/api/v1/documents/inbound-email/inspect",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.AFIP_API_KEY }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ 'eml-' + ($json.body?.MessageID || $execution.id) }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ eml_base64: $json.body?.eml_base64 || undefined, raw_headers: $json.body?.raw_headers || undefined, body_text: $json.body?.TextBody || $json.body?.body_text || undefined, attachment_pdf_base64: $json.body?.attachment_pdf_base64 || undefined, stated_supplier_or_bank: $json.body?.stated_supplier_or_bank || undefined, language: 'en' }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "3",
+      "name": "Route by BEC Forensic Level",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [820, 300],
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "quarantine_high",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "bec-high",
+                    "leftValue": "={{ $json.level }}",
+                    "rightValue": "high",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "callback_medium",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "bec-medium",
+                    "leftValue": "={{ $json.level }}",
+                    "rightValue": "medium",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "low_signal",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "bec-low",
+                    "leftValue": "={{ $json.level }}",
+                    "rightValue": "low",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Inbound Email Webhook": {
+      "main": [[{ "node": "Intelliacore — Inspect Inbound Email", "type": "main", "index": 0 }]]
+    },
+    "Intelliacore — Inspect Inbound Email": {
+      "main": [[{ "node": "Route by BEC Forensic Level", "type": "main", "index": 0 }]]
+    }
+  }
+}

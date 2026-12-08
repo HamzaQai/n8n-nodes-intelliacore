@@ -2,7 +2,7 @@
 
 **Worldwide fraud intelligence: check any website, link, crypto wallet, brand or supplier before you trust it.**
 
-Official [n8n](https://n8n.io) community node + **5 importable JSON workflows** for **Intelliacore** (`https://intelliacore.fr/en/`) — covering **Threat Check API**, **Brand Watch**, **Supplier & Invoice Check**, and **Document API v1** (PDF, Factur-X/CII/UBL XML, ZIP batch up to 50 invoices, and bank-details-change comparison), separating **proven** findings from **reported** sightings on open threat lists with source origin and observation date.
+Official [n8n](https://n8n.io) community node + **7 importable JSON workflows** for **Intelliacore** (`https://intelliacore.fr/en/`) — covering **Threat Check API**, **Brand Watch**, **Supplier & Invoice Check**, and **Document API v1** (PDF, Factur-X/CII/UBL XML, ZIP batch up to 50 invoices, bank-details-change comparison, ISO 20022 SEPA `pain.001` batch audit with N vs N-1 diff, and inbound `.eml` BEC triage), separating **proven** findings from **reported** sightings on open threat lists with source origin and observation date.
 
 Also supports **`usableAsTool: true`** so n8n **AI Agent** nodes can invoke Intelliacore autonomously.
 
@@ -14,7 +14,9 @@ Import any JSON file from [`workflows/`](./workflows/) directly into n8n (**Work
 
 | Workflow | Use Case | File |
 | --- | --- | --- |
-| **Invoice Inbox Factur-X & IBAN Check** *(New in `v1.2.0`)* | Auto-inspect incoming email PDF/Factur-X/UBL attachments and route by forensic level (`high` / `medium` / `low`) | [`workflows/invoice-inbox-facturx-check.json`](./workflows/invoice-inbox-facturx-check.json) |
+| **Pre-Bank SEPA XML `pain.001` Batch Audit** *(New)* | Audit ISO 20022 SEPA `pain.001` payment files up to 500 transfers (IBAN/BIC, shared IBANs, duplicates, threat feeds, optional N vs N-1 diff) via `POST /api/v1/documents/sepa/inspect` | [`workflows/sepa-pain001-batch-audit.json`](./workflows/sepa-pain001-batch-audit.json) |
+| **Inbound Supplier Email (`.EML`) BEC Triage** *(New)* | Inspect forwarded `.eml` / Postmark / Mailgun webhooks (RFC 5322 headers, nested forwards, PDF/Factur-X attachments) in RAM via `POST /api/v1/documents/inbound-email/inspect` | [`workflows/inbound-email-bec-triage.json`](./workflows/inbound-email-bec-triage.json) |
+| **Invoice Inbox Factur-X & IBAN Check** | Auto-inspect incoming email PDF/Factur-X/UBL attachments and route by forensic level (`high` / `medium` / `low`) | [`workflows/invoice-inbox-facturx-check.json`](./workflows/invoice-inbox-facturx-check.json) |
 | **SEPA IBAN & Supplier Wire Gate** | Screen supplier IBANs & payment requests before executing wires | [`workflows/sepa-iban-fraud-gate.json`](./workflows/sepa-iban-fraud-gate.json) |
 | **Brand Impersonation & Lookalike Scan** | Spot third-party lookalike domains targeting your brand (official domain excluded) | [`workflows/brand-impersonation-scan.json`](./workflows/brand-impersonation-scan.json) |
 | **Crypto Withdrawal OFAC & Drainer Guard** | Screen 7-chain wallets (5-chain OFAC SDN + live BTC/ETH/TRX intel) before OTC/exchange payout | [`workflows/crypto-withdrawal-guard.json`](./workflows/crypto-withdrawal-guard.json) |
@@ -34,8 +36,8 @@ n8n-nodes-intelliacore
 
 - **Free Sandbox API key (500 checks/month, no credit card)**: https://intelliacore.fr/en/offer/#abonnement-direct
 - **Prepaid Credit Packs (no subscription, 365-day validity — €29 / €99 / €299)**: https://intelliacore.fr/en/offer/
-- **Free Zero-Upload Browser Tools (100 % local in your browser)**: [Factur-X / ZUGFeRD / UBL Reader](https://intelliacore.fr/en/tools/factur-x-reader/) · [Supplier CSV Checker](https://intelliacore.fr/en/tools/supplier-csv-checker/)
-- **No-Code One-Time A4 Reports (€9–€99 EUR, 1-click live public previews)**: [Supplier & Invoice Check (€19)](https://intelliacore.fr/en/products/supplier-rib-compliance/) · [Bank Details Change Double Check (€29)](https://intelliacore.fr/en/products/rib-change-double-check/) · [Invoice Batch Analysis — up to 50 PDF/XML (€39 / €99)](https://intelliacore.fr/en/products/invoice-batch-analysis/) · [Brand Watch (€29)](https://intelliacore.fr/en/products/brand-phishing-monitoring/) · [Crypto Wallet & OFAC Check (€19)](https://intelliacore.fr/en/products/crypto-wallet-investigation/) · [Website Audit (€9)](https://intelliacore.fr/en/products/merchant-website-trust-audit/)
+- **Free Zero-Upload Browser Tools (100 % local in your browser)**: [SEPA XML `pain.001` Checker](https://intelliacore.fr/en/tools/sepa-xml-checker/) · [Factur-X / ZUGFeRD / UBL Reader](https://intelliacore.fr/en/tools/factur-x-reader/) · [Supplier CSV Checker](https://intelliacore.fr/en/tools/supplier-csv-checker/)
+- **No-Code One-Time A4 Reports (€9–€99 EUR net — VAT not applicable, FR art. 293 B CGI)**: [SEPA XML `pain.001` Batch Audit (€39 / €99)](https://intelliacore.fr/en/products/sepa-pain001-batch-audit/) · [Supplier & Invoice Check (€19)](https://intelliacore.fr/en/products/supplier-rib-compliance/) · [Bank Details Change Double Check (€29)](https://intelliacore.fr/en/products/rib-change-double-check/) · [Invoice Batch Analysis — up to 50 PDF/XML (€39 / €99)](https://intelliacore.fr/en/products/invoice-batch-analysis/) · [Brand Watch (€29)](https://intelliacore.fr/en/products/brand-phishing-monitoring/) · [Crypto Wallet & OFAC Check (€19)](https://intelliacore.fr/en/products/crypto-wallet-investigation/) · [Website Audit (€9)](https://intelliacore.fr/en/products/merchant-website-trust-audit/)
 - **Browser Extension (Chrome & Edge MV3, zero tracking)**: [Intelliacore Guardian (Chrome Web Store)](https://chromewebstore.google.com/detail/dndekfddancdmcedkkaggdpcnlkaicop)
 - **MCP Server (Official MCP Registry, 16 tools / 12 remote)**: https://github.com/HamzaQai/intelliacore-mcp-afip (`https://api.intelliacore.fr/mcp`)
 
